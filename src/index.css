@@ -194,6 +194,14 @@ input {
   min-height: 88px;
 }
 
+.quest-banner-warning {
+  background: linear-gradient(135deg, #ffd166 0%, #ff9d4d 100%);
+}
+
+.quest-banner-danger {
+  background: linear-gradient(135deg, #ff8b8b 0%, #ff4d6d 100%);
+}
+
 @keyframes heat-pulse {
   0%,
   100% {

@@ -59,7 +59,7 @@ export default function Mascot({ map, routeCoordinates, stopCoordinates, isAnima
     startGameMusic();
     let index = 0;
     let checkpointCursor = 0;
-    const stepMs = 80;
+    const stepMs = 42;
 
     const step = () => {
       if (index >= routeCoordinates.length - 1) {

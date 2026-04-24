@@ -94,6 +94,41 @@ export function playUiClickSound() {
   beep({ frequency: 460, duration: 0.06, gain: 0.07 });
 }
 
+export function playTargetCycleSound() {
+  primeAudio();
+  beep({ frequency: 540, duration: 0.05, gain: 0.06 });
+}
+
+export function playFoodRecoverySound() {
+  primeAudio();
+  beep({ frequency: 523.25, duration: 0.08, gain: 0.09 });
+  beep({ frequency: 659.25, duration: 0.1, delay: 0.05, gain: 0.08 });
+  beep({ frequency: 783.99, duration: 0.14, delay: 0.1, gain: 0.07 });
+}
+
+export function playLowLifeWarning() {
+  primeAudio();
+  beep({ frequency: 180, duration: 0.12, type: 'sawtooth', gain: 0.08 });
+  beep({ frequency: 140, duration: 0.14, delay: 0.08, type: 'sawtooth', gain: 0.08 });
+}
+
+export function playHungerWarningSound() {
+  primeAudio();
+  beep({ frequency: 220, duration: 0.09, type: 'square', gain: 0.09 });
+  beep({ frequency: 220, duration: 0.09, delay: 0.14, type: 'square', gain: 0.09 });
+  beep({ frequency: 164.81, duration: 0.18, delay: 0.28, type: 'sawtooth', gain: 0.08 });
+}
+
+export function playMascotDeathSound() {
+  primeAudio();
+  beep({ frequency: 392, duration: 0.1, type: 'square', gain: 0.12 });
+  beep({ frequency: 311.13, duration: 0.14, delay: 0.1, type: 'square', gain: 0.12 });
+  beep({ frequency: 246.94, duration: 0.16, delay: 0.22, type: 'sawtooth', gain: 0.12 });
+  beep({ frequency: 196, duration: 0.24, delay: 0.36, type: 'sawtooth', gain: 0.11 });
+  beep({ frequency: 146.83, duration: 0.42, delay: 0.54, type: 'triangle', gain: 0.1 });
+  beep({ frequency: 110, duration: 0.7, delay: 0.82, type: 'triangle', gain: 0.095 });
+}
+
 export function startGameMusic() {
   primeAudio();
   stopGameMusic();

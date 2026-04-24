@@ -102,6 +102,12 @@ export default function createQuestMarker({ map, poi, collected, onCollect }) {
       <div style="font-size:11px; color:#a89f8c;">${escapeHtml(poi.address || 'Quest hotspot')}</div>
     </div>
   `);
+  let currentOnCollect = onCollect;
+
+  const handleClick = () => {
+    popup.remove();
+    currentOnCollect?.();
+  };
 
   function render(collectedState) {
     root.render(
@@ -109,7 +115,7 @@ export default function createQuestMarker({ map, poi, collected, onCollect }) {
         color={color}
         size={size}
         collected={collectedState}
-        onClick={onCollect}
+        onClick={handleClick}
         icon={icon}
         heatIndex={heatIndex}
       />
@@ -120,20 +126,27 @@ export default function createQuestMarker({ map, poi, collected, onCollect }) {
   marker.setLngLat([poi.lng, poi.lat]).addTo(map);
 
   const markerElement = marker.getElement();
-  markerElement.addEventListener('mouseenter', () => {
+  const showPopup = () => {
     popup.setLngLat([poi.lng, poi.lat]).addTo(map);
-  });
-  markerElement.addEventListener('mouseleave', () => {
+  };
+  const hidePopup = () => {
     popup.remove();
-  });
+  };
+
+  markerElement.addEventListener('mouseenter', showPopup);
+  markerElement.addEventListener('mouseleave', hidePopup);
+  markerElement.addEventListener('click', hidePopup);
+  map.on('movestart', hidePopup);
 
   return {
     marker,
-    update(nextCollected) {
+    update(nextCollected, nextOnCollect = currentOnCollect) {
+      currentOnCollect = nextOnCollect;
       render(nextCollected);
     },
     remove() {
       popup.remove();
+      map.off('movestart', hidePopup);
       root.unmount();
       marker.remove();
     },

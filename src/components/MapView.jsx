@@ -13,6 +13,7 @@ export default function MapView() {
   const markersRef = useRef(new Map());
   const accommodationRef = useRef(null);
   const routeIdsRef = useRef([]);
+  const runRouteIdsRef = useRef([]);
   const mascotStopNamesRef = useRef([]);
 
   const activeCity = useQuestStore((state) => state.activeCity);
@@ -25,6 +26,11 @@ export default function MapView() {
   const triggerFlash = useQuestStore((state) => state.triggerFlash);
   const mascotTraveling = useQuestStore((state) => state.mascotTraveling);
   const setMascotTraveling = useQuestStore((state) => state.setMascotTraveling);
+  const run = useQuestStore((state) => state.run);
+  const startRunAt = useQuestStore((state) => state.startRunAt);
+  const setRunSelectedTargetId = useQuestStore((state) => state.setRunSelectedTargetId);
+  const beginRunTravel = useQuestStore((state) => state.beginRunTravel);
+  const resolveRunArrival = useQuestStore((state) => state.resolveRunArrival);
 
   const map = useGrabMap(containerRef, {
     center: [activeCity.lng, activeCity.lat],
@@ -61,11 +67,42 @@ export default function MapView() {
     });
 
     pois.forEach((poi) => {
+      const onCollect = () => {
+        playUiClickSound();
+        setSelectedPOI(poi);
+
+        if (run.active) {
+          if (run.status === 'pick_start') {
+            startRunAt(poi.id);
+            triggerFlash(`Quest run starts at ${poi.name}`);
+            return;
+          }
+
+          const isTarget = run.targetOptions.some((option) => option.poi.id === poi.id);
+          if (run.status === 'ready' && isTarget) {
+            setRunSelectedTargetId(poi.id);
+            triggerFlash(`${poi.name} selected. Press W to move.`);
+            return;
+          }
+
+          if (run.status === 'traveling') {
+            triggerFlash('Mascot is already on the move.');
+          }
+          return;
+        }
+
+        const added = collectPOI(poi.id);
+        if (added) {
+          playUnlockSound();
+          triggerFlash(poi.name);
+        }
+      };
+
       const existing = markerMap.get(poi.id);
       const isCollected = collected.includes(poi.id);
 
       if (existing) {
-        existing.update(isCollected);
+        existing.update(isCollected, onCollect);
         return;
       }
 
@@ -73,15 +110,7 @@ export default function MapView() {
         map,
         poi,
         collected: isCollected,
-        onCollect: () => {
-          playUiClickSound();
-          const added = collectPOI(poi.id);
-          setSelectedPOI(poi);
-          if (added) {
-            playUnlockSound();
-            triggerFlash(poi.name);
-          }
-        },
+        onCollect,
       });
 
       markerMap.set(poi.id, markerHandle);
@@ -93,7 +122,7 @@ export default function MapView() {
         markerMap.clear();
       }
     };
-  }, [collectPOI, collected, map, pois, setSelectedPOI, triggerFlash]);
+  }, [beginRunTravel, collectPOI, collected, map, pois, run.active, run.status, run.targetOptions, setRunSelectedTargetId, setSelectedPOI, startRunAt, triggerFlash]);
 
   useEffect(() => {
     markersRef.current.forEach((markerHandle, id) => {
@@ -103,6 +132,13 @@ export default function MapView() {
 
   useEffect(() => {
     if (!map) {
+      return;
+    }
+
+    clearRouteArtifacts(map, runRouteIdsRef.current);
+    runRouteIdsRef.current = [];
+
+    if (run.active) {
       return;
     }
 
@@ -159,7 +195,56 @@ export default function MapView() {
       clearRouteArtifacts(map, routeIdsRef.current);
       routeIdsRef.current = [];
     };
-  }, [itinerary, map]);
+  }, [itinerary, map, run.active]);
+
+  useEffect(() => {
+    if (!map) {
+      return;
+    }
+
+    clearRouteArtifacts(map, runRouteIdsRef.current);
+    runRouteIdsRef.current = [];
+
+    if (!run.active) {
+      return;
+    }
+
+    run.targetOptions.forEach((option) => {
+      if (!option.route?.geometry?.geometry) {
+        return;
+      }
+
+      const id = `run-route-${option.poi.id}`;
+      const selected = option.poi.id === run.selectedTargetId;
+      runRouteIdsRef.current.push(id);
+
+      map.addSource(id, {
+        type: 'geojson',
+        data: option.route.geometry,
+      });
+
+      map.addLayer({
+        id,
+        type: 'line',
+        source: id,
+        layout: {
+          'line-cap': 'round',
+          'line-join': 'round',
+        },
+        paint: {
+          'line-color': option.poi.category === 'food' ? '#18c37e' : selected ? '#ffd166' : '#53d7ff',
+          'line-width': selected ? 4 : 2,
+          'line-opacity': selected ? 0.95 : 0.28,
+          'line-dasharray': selected ? [1, 0] : [2, 2],
+        },
+      });
+    });
+
+    return () => {
+      clearRouteArtifacts(map, runRouteIdsRef.current);
+      runRouteIdsRef.current = [];
+    };
+  }, [map, run.active, run.selectedTargetId, run.targetOptions]);
 
   useEffect(() => {
     accommodationRef.current?.remove();
@@ -171,6 +256,30 @@ export default function MapView() {
 
     accommodationRef.current = createAccommodationMarker({ map, accommodation });
   }, [accommodation, map]);
+
+  if (run.active) {
+    const idlePoi = pois.find((poi) => poi.id === run.currentPoiId);
+    const travelRoute = run.currentLeg ? extractCoords(run.currentLeg.route) : [];
+    mascotStopNamesRef.current = run.currentLeg ? [run.currentLeg.poi.name] : [];
+
+    return (
+      <>
+        <div ref={containerRef} className="h-full w-full" />
+        <Mascot
+          map={map}
+          routeCoordinates={travelRoute.length ? travelRoute : idlePoi ? [[idlePoi.lng, idlePoi.lat]] : []}
+          stopCoordinates={run.currentLeg ? [[run.currentLeg.poi.lng, run.currentLeg.poi.lat]] : []}
+          isAnimating={run.status === 'traveling'}
+          onStopReached={() => {
+            if (run.currentLeg?.poi?.name) {
+              triggerFlash(`Arrived: ${run.currentLeg.poi.name}`);
+            }
+          }}
+          onComplete={resolveRunArrival}
+        />
+      </>
+    );
+  }
 
   mascotStopNamesRef.current = itinerary.flatMap((day) => day.stops.map((stop) => stop.name));
   const mascotRoute = itinerary.flatMap((day) => extractCoords(day.route));
